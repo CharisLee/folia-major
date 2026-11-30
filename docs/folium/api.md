@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.1**。
+当前契约版本：**Folium 2.2**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -2720,6 +2720,7 @@ Folium 2: who is searching. Paging of one `session` does not disturb another's.
 
 | 成员 | 类型 | 说明 |
 | --- | --- | --- |
+| `purpose?` | `'playback-match'` | Audio substitution may search all catalogs supported by this source. |
 | `session?` | `string` | Absent for the host's own search page. |
 
 ### FoliumSourceAccess
@@ -4099,7 +4100,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 1 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 2 })
 ```
 
 ### FoliumId

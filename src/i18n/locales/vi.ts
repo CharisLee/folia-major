@@ -1,6 +1,17 @@
 // Vietnamese (vi) interface text, laid out line for line like en.ts.
 
 export default {
+    audioRouting: {
+        title: 'Nguồn âm thanh ưu tiên',
+        label: 'Nguồn âm thanh',
+        original: 'Nguồn gốc',
+        hint: 'Chọn nguồn âm thanh cho từng nền tảng, bao gồm đề xuất hằng ngày và danh sách phát. Thử ID bài hát trước, rồi so khớp tên, nghệ sĩ và thời lượng; trở về nguồn gốc nếu thất bại. Đề xuất, lượt thích và danh sách phát vẫn thuộc tài khoản gốc. Âm thanh thay thế bỏ qua bộ nhớ đệm gốc và không ghi đè lên nó.',
+        empty: 'Hãy bật và cấu hình nguồn trước.',
+        unavailable: '{{source}} (không khả dụng; dùng nguồn gốc)',
+        invalid: 'Nhập tên hoặc ID nguồn đang bật, hoặc original để dùng nguồn gốc.',
+        saved: 'Đã lưu tùy chọn; áp dụng cho yêu cầu âm thanh tiếp theo.',
+        playing: 'Âm thanh từ: {{source}}',
+    },
   "sourcesSettings": {
     "groupList": "Nguồn",
     "groupNotices": "Tiếp quản và thay thế",
@@ -1107,6 +1118,10 @@ export default {
       }
     },
     "commands": {
+
+            'playback-audio-source': { title: 'Nguồn âm thanh ưu tiên', description: 'Nhập tên hoặc ID nguồn; nhập original để trở về nguồn gốc' },
+
+            'settings-audio-routing': { title: 'Tùy chọn nguồn âm thanh', description: 'Chọn nguồn âm thanh ưu tiên cho từng nguồn gốc' },
       "settings-ponder-hints": { "title": "Gợi ý hướng dẫn Khám phá", "description": "Chọn thời điểm hiển thị gợi ý nhấn giữ G" },
       "ponder-hints-always": { "title": "Gợi ý Khám phá: Luôn hiển thị", "description": "Hiển thị gợi ý giữ G trên mọi nút điều khiển có hướng dẫn" },
       "ponder-hints-unseen": { "title": "Gợi ý Khám phá: Chỉ nơi chưa xem", "description": "Ngừng gợi ý nút điều khiển khi đã xem hướng dẫn" },

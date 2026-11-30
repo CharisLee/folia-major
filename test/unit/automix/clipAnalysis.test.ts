@@ -1,3 +1,4 @@
+import { omni } from '@/services/onlineMusic/omni';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SongResult } from '@/types';
 
@@ -44,7 +45,7 @@ vi.mock('@/services/onlineMusic/resourceCache', () => ({
     saveSongAudioLevel: (...args: unknown[]) => saveSongAudioLevel(...args),
 }));
 vi.mock('@/services/onlineMusic/omni', () => ({
-    omni: { levelOfAudioSource: () => 'high', isPreviewAudioSource: (url: string) => previews.has(url) },
+    omni: { audioRoutingKey: vi.fn(() => ''), audioSourceRoutingKey: vi.fn(() => ''), levelOfAudioSource: () => 'high', isPreviewAudioSource: (url: string) => previews.has(url) },
 }));
 vi.mock('@/services/onlineMusic/providerRegistry', () => ({
     keepsOwnSongAudio: (song: SongResult) => ownCache.has(String(song.id)),
@@ -319,5 +320,36 @@ describe('the automix profile and the shared bytes', () => {
         finishHead(new Error('no decoder here'));
         await profile;
         expect(peekTrackBytes(getPlaybackAnalysisKey(song))).toBeNull();
+    });
+});
+
+
+describe('preferred audio analysis cache guard', () => {
+    it.each([false, true])('reads only the substituted prefix without using or overwriting the original copy (cached=%s)', async cached => {
+        const song = songOf('preferred-audio');
+        if (cached) cache.copy = new Blob([new Uint8Array(32000)], { type: 'audio/mpeg' });
+        const fetcher = vi.fn<typeof fetch>(async () => new Response(new Uint8Array(32000), {
+            status: 206, headers: { 'content-type': 'audio/mpeg', 'content-range': 'bytes 0-31999/10000000' },
+        }));
+        vi.stubGlobal('fetch', fetcher);
+        setAnalysisScope([song]);
+        await vi.mocked(omni.audioRoutingKey).withImplementation(() => 'preferred:1', async () => {
+            await ensureTrackProfile({ song, wantGrid: false, audioUrl: 'https://audio.test/substitute.mp3', enableMediaCache: true });
+        });
+        expect(getCachedSongAudioBlob).not.toHaveBeenCalled();
+        expect(saveAudioBlob).not.toHaveBeenCalled();
+        expect(saveSongAudioLevel).not.toHaveBeenCalled();
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ headers: { Range: 'bytes=0-1572863' } });
+    });
+    it('keeps an old routed URL out of the original cache after the preference is cleared', async () => {
+        const song = songOf('old-preferred-audio');
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(32000), { status: 206, headers: { 'content-type': 'audio/mpeg' } })));
+        setAnalysisScope([song]);
+        await vi.mocked(omni.audioSourceRoutingKey).withImplementation(() => 'old-route', async () => {
+            await ensureTrackProfile({ song, wantGrid: false, audioUrl: 'https://audio.test/old-substitute.mp3', enableMediaCache: true });
+        });
+        expect(getCachedSongAudioBlob).not.toHaveBeenCalled();
+        expect(saveAudioBlob).not.toHaveBeenCalled();
     });
 });

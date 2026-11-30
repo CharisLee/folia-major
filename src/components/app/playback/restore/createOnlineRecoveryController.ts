@@ -1,4 +1,5 @@
 import type { MutableRefObject, RefObject } from 'react';
+import { omni } from '../../../../services/onlineMusic/omni';
 import { applyOnlineAudioSourceMetadata } from '../../../../services/onlinePlayback';
 import type { SongResult } from '../../../../types';
 import type { AudioQualityPreference } from '../../../../types/onlineMusic';
@@ -25,6 +26,8 @@ export type OnlineRecovery = { recovered: true } | { recovered: false; stale?: t
 
 export interface OnlineRecoveryOptions {
     failedSrc?: string | null;
+    /** A real media failure, rather than a refresh of an address nearing expiry. */
+    rejectPreferredAudio?: boolean;
     resumeAt?: number;
     autoplay: boolean;
     // Asked again when the address has come: a pause pressed while it was asked for stands.
@@ -122,6 +125,7 @@ export const createOnlineRecoveryController = ({
         shouldAutoplay,
         force = false,
         bypassMediaCache = false,
+        rejectPreferredAudio = false,
     }: OnlineRecoveryOptions): Promise<OnlineRecovery> => {
         const song = currentSong;
         const audioElement = audioRef.current;
@@ -149,6 +153,7 @@ export const createOnlineRecoveryController = ({
             }
 
             try {
+                if (rejectPreferredAudio && failedSrc) omni.rejectPreferredAudio(song, failedSrc);
                 const audioResult = await loadOnlineSongAudio(song, audioQuality, null, { bypassMediaCache });
                 if (askedSongKeyRef.current !== songKey || startOfAskedSong() !== start || !audioRef.current) {
                     if (audioResult.kind === 'ok' && audioResult.blobUrl) {

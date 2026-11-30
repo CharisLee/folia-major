@@ -1,3 +1,4 @@
+import { audioRoutingCommand } from './audioRoutingCommand';
 import { PlayerState } from '../../../types';
 import { Heart, ListX, Pause, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { executeModeCommand } from './executeModeCommand';
@@ -30,6 +31,7 @@ const stepVolumeUnlessFixed = (context: CommandPaletteContext, delta: number) =>
 
 export const playbackCommands: CommandPaletteCommand[] = [
     executeModeCommand,
+    audioRoutingCommand,
     queueCommand,
     createToggleCommand(
         'queue-keep-open',

@@ -69,7 +69,9 @@ export const cachePlayedTrackAssets = async (
 
     // Audio needs a source that can actually be refetched: a blob: URL is this session's own handle
     // to bytes that are either already cached or on disk, so there is nothing to fetch and store.
-    if (previewClip) {
+    if (omni.audioRoutingKey(song) || (src && omni.audioSourceRoutingKey(song, src))) {
+        console.log('[Cache] Substitute audio is not stored under the original song identity');
+    } else if (previewClip) {
         console.log(`[Cache] ${getPlaybackSongKey(song)} not stored, the URL it played from is ${previewClip}`);
     } else if (src && !src.startsWith('blob:') && keepsOwnSongAudio(song)) {
         // A provider with a cache of its own keeps the file there; nothing of it is read here.

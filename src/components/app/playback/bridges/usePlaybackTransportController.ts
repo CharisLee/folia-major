@@ -202,6 +202,7 @@ export function usePlaybackTransportController({
             if (!isCurrent()) return;
             const recovery = await recoverOnlinePlaybackSource({
                 failedSrc: audio.currentSrc || audioSrc,
+                rejectPreferredAudio: true,
                 resumeAt: audio.currentTime,
                 autoplay: true,
                 shouldAutoplay,

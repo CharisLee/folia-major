@@ -8,6 +8,7 @@ import type { CatalogFetch } from './catalog.ts';
 import { createEgress, EgressBlockedError } from './egress.ts';
 import { createConcurrencyGate, createRateGate, guardStream, LIMITS, RateLimitedError } from './rateLimit.ts';
 import { buildMusicInfo, LX_TO_QUALITY, pickLxQuality, QUALITY_TO_LX } from './musicInfo.ts';
+import { matchCatalogs } from './matchCatalogs.ts';
 import { hostnameBlockReason } from './egressGuard.ts';
 import { createLxSandbox, SANDBOX_PARTITION } from './sandboxHost.ts';
 import type { LxSandboxScript } from './sandboxHost.ts';
@@ -228,6 +229,11 @@ export default function activate(api: FoliumSourceMainApi): void {
             const query = typeof input.query === 'string' ? input.query.trim().slice(0, 200) : '';
             if (operation === 'charts') return catalog.charts(platform);
             if (!query) return { items: [], hasMore: false };
+            // Playback matching searches the script's supported catalogs without changing the user's search platform.
+            if (operation === 'matchSongs') {
+                const platforms = Object.keys(active.sources).filter(isLxPlatform);
+                return matchCatalogs(platforms, key => catalog.searchSongs(key, query, limit, 0));
+            }
             if (operation === 'searchSongs') return catalog.searchSongs(platform, query, limit, offset);
             if (operation === 'searchPlaylists') return catalog.searchPlaylists(platform, query, limit, offset);
             if (operation === 'searchAlbums') return catalog.searchAlbums(platform, query, limit, offset);

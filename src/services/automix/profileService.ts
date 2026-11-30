@@ -315,9 +315,13 @@ const readPrefix = async (audioUrl: string): Promise<BytesResult> => {
  * kept, or dropped by the cache's size limit since); a separation asked before the URL existed
  * has to hear of a file that was kept all along.
  */
+const usesPreferredAudio = (song: SongResult, audioUrl: string | null | undefined): boolean => Boolean(
+    omni.audioRoutingKey(song) || (audioUrl && omni.audioSourceRoutingKey(song, audioUrl)),
+);
+
 const keepWithProvider = async (song: SongResult, audioUrl: string | null | undefined, store: boolean): Promise<boolean> => {
     // A clip its provider marked is not the song, and is not kept as it (wholeSongCheck.ts).
-    if (!audioUrl || whyPreviewClip(audioUrl) || !keepsOwnSongAudio(song)) return false;
+    if (!audioUrl || usesPreferredAudio(song, audioUrl) || whyPreviewClip(audioUrl) || !keepsOwnSongAudio(song)) return false;
     const kept = await (store ? keepProviderSongAudio : hasProviderKeptSongAudio)(song, audioUrl);
     if (kept) notifyAudioCached(getSongResourceCacheKey('audio', song), audioUrl);
     return kept;
@@ -347,8 +351,13 @@ const readBytes = async (
     representation: PlaybackRepresentation | null,
     /** A head-only profile is already stored, so there is nothing a second range request buys. */
     hasStoredPartial: boolean,
+    requestWasRouted: boolean,
 ): Promise<BytesResult> => {
-    if (representation) {
+    // A substituted file is never read from or written to the original song's audio/representation cache.
+    // Keep the stamp captured before queuing too: a preference may be cleared while this request waits.
+    const routed = requestWasRouted || usesPreferredAudio(song, audioUrl);
+    if (routed) enableMediaCache = false;
+    if (representation && !routed) {
         try {
             const response = await fetch(representation.url);
             // An evicted transcode answers 404 with a text body. Decoding that would be stored as a
@@ -368,10 +377,10 @@ const readBytes = async (
     // rather than failed, so the song is measured once its own file can be had; and remembered
     // (`notTheSongCopies`, `notTheSongDownloads`), so the same file is not read again meanwhile.
     const copyKey = getSongResourceCacheKey('audio', song);
-    const knownCopy = notTheSongCopies.get(copyKey);
+    const knownCopy = !routed && notTheSongCopies.get(copyKey);
     if (knownCopy && await hasCachedSongAudio(song)) return { skipped: knownCopy };
     notTheSongCopies.delete(copyKey);
-    const cached = await getCachedSongAudioBlob(song);
+    const cached = routed ? null : await getCachedSongAudioBlob(song);
     if (cached) {
         const notTheSong = await whyNotTheSong(song, null, cached);
         if (notTheSong) return { skipped: noteNotTheSong(notTheSongCopies, copyKey, `the copy in the media cache is ${notTheSong}`) };
@@ -398,7 +407,7 @@ const readBytes = async (
         // A provider with a cache of its own is asked to keep the file before it is read, so the
         // read below is of the kept copy and the track comes down once. With song caching off
         // nothing is kept, but a file kept earlier is as free to read as any cached one.
-        const ownCache = !isLocal && keepsOwnSongAudio(song);
+        const ownCache = !routed && !isLocal && keepsOwnSongAudio(song);
         const kept = ownCache && await keepWithProvider(song, audioUrl, enableMediaCache);
 
         if (rule === 'library' || (!isLocal && !enableMediaCache && !kept)) {
@@ -433,7 +442,7 @@ const readBytes = async (
             });
             return { skipped: 'the download was not audio' };
         }
-        if (rule === 'online' && !ownCache) {
+        if (rule === 'online' && !ownCache && !routed && !usesPreferredAudio(song, audioUrl)) {
             // The same write the audio bridge would have done after playback, under the same check
             // (wholeSongCheck.ts: a preview clip, or a file under half the song, is not stored).
             // Fetching once and feeding both is the whole reason a full read is allowed here at all.
@@ -467,6 +476,7 @@ const readBytes = async (
  * unsupported codec - must not be retried on every pass of the prefetcher.
  */
 export const ensureTrackProfile = async (request: ProfileRequest): Promise<void> => {
+    const requestWasRouted = usesPreferredAudio(request.song, request.audioUrl);
     // Resolved together: the bytes read below must be the representation this key names.
     const { key: songKey, representation } = getPlaybackAnalysisTarget(request.song);
     // The scope is kept by song (see `wanted`): a transcode registering moves `songKey` - which, despite
@@ -522,7 +532,7 @@ export const ensureTrackProfile = async (request: ProfileRequest): Promise<void>
                 return;
             }
 
-            const result = await readBytes(request, representation, Boolean(usable?.partial));
+            const result = await readBytes(request, representation, Boolean(usable?.partial), requestWasRouted);
             const bytesAt = performance.now();
             if ('skipped' in result) {
                 if (usable) {

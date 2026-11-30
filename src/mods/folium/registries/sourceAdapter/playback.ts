@@ -36,7 +36,7 @@ export const buildSearch = (kit: SourceAdapterKit, search: FoliumSourceSearch): 
     const searchPlaylists = search.searchPlaylists?.bind(search);
     return {
         searchSongs: async (query, limit, offset, context) => toHostPage(
-            await kit.run('searchSongs', () => search.searchSongs(query, limit, offset, context?.session ? { session: context.session } : undefined)),
+            await kit.run('searchSongs', () => search.searchSongs(query, limit, offset, context ? { session: context.session, purpose: context.purpose } : undefined)),
             offset,
             kit.song,
         ),

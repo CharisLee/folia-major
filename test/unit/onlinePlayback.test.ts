@@ -26,6 +26,10 @@ vi.mock('@/services/onlineMusic/resourceCache', () => ({
 
 vi.mock('@/services/onlineMusic/omni', () => ({
     omni: {
+        audioRoutingKey: vi.fn(() => ''),
+        audioSourceRoutingKey: vi.fn(() => ''),
+        audioSourceProvider: vi.fn(() => undefined),
+        getProviderNaming: vi.fn(() => undefined),
         getAudioSource: sourceMock,
         getLyrics: lyricsMock,
         getAlternateArtistName: otherArtistNameMock,
@@ -75,6 +79,7 @@ vi.mock('@/utils/blobGuards', () => ({
     createSafeObjectUrl: vi.fn(() => 'blob:test'),
 }));
 
+import { omni } from '@/services/onlineMusic/omni';
 import { loadOnlineSongAudioSource, loadOnlineSongLyrics } from '@/services/onlinePlayback';
 import { markOnlineLyricsPureMusic } from '@/utils/onlineLyricsState';
 import type { SongResult } from '@/types';
@@ -655,5 +660,23 @@ describe('lyrics a provider keeps as its own timing', () => {
         await load();
 
         expect(autoMatchMock).toHaveBeenCalledWith('Song', '', 1000, expect.objectContaining({ keepOwnWordTiming: false }));
+    });
+});
+
+
+describe('preferred audio cache guard', () => {
+    it('bypasses original cached bytes and a prefetch from an earlier audio preference', async () => {
+        resetOnlineRequestCooldowns();
+        sourceMock.mockResolvedValue({ url: 'https://audio.test/preferred.mp3', quality: 'high', fetchedAt: 1 });
+        cachedAudioMock.mockResolvedValue(new Blob(['cached original']));
+        const cachedCalls = cachedAudioMock.mock.calls.length;
+        await vi.mocked(omni.audioRoutingKey).withImplementation(() => 'preferred:1', async () => {
+            const result = await loadOnlineSongAudioSource(song, 'high', {
+                songKey: '', songId: song.id, audioUrl: 'https://audio.test/stale.mp3', audioUrlFetchedAt: Date.now(),
+                audioUrlQuality: 'high', lyrics: null, lyricRaw: null, lyricPreferenceSource: null, coverUrl: null,
+            });
+            expect(result).toMatchObject({ kind: 'ok', audioSrc: 'https://audio.test/preferred.mp3' });
+        });
+        expect(cachedAudioMock.mock.calls.length).toBe(cachedCalls);
     });
 });

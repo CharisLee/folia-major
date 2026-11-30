@@ -48,7 +48,7 @@ export const createLxSource = (env: LxSourceEnv): FoliumSourceDef => {
             : { configured: false, reason: 'not-configured', message: env.text('availability.noScript') }),
         capabilities: {
             'search@1': {
-                searchSongs: (query, limit, offset) => songPage(transport, 'searchSongs', { query, limit, offset }),
+                searchSongs: (query, limit, offset, context) => songPage(transport, context?.purpose === 'playback-match' ? 'matchSongs' : 'searchSongs', { query, limit, offset }),
                 searchPlaylists: (query, limit, offset) => collectionPage(transport, 'searchPlaylists', { query, limit, offset }),
                 searchAlbums: (query, limit, offset) => collectionPage(transport, 'searchAlbums', { query, limit, offset }),
             },

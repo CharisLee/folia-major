@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SongResult } from '@/types';
 import { OnlineProviderError } from '@/types/onlineMusic';
+import { omni } from '@/services/onlineMusic/omni';
 import { clearPrefetchRuntime, getPrefetchWindowKey, getPrefetchedData, resolvePrefetchAudioUrl, shouldRefreshPrefetchAfterQueueEdit, updatePrefetchedAudioUrl } from '@/services/prefetchService';
 
 // test/unit/prefetchService.test.ts
@@ -14,6 +15,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/services/onlineMusic/omni', () => ({
     omni: {
+        audioRoutingKey: vi.fn(() => ''),
+        audioSourceRoutingKey: vi.fn(() => ''),
+        audioSourceProvider: vi.fn(() => undefined),
+        getProviderNaming: vi.fn(() => undefined),
         getAudioSource: (...args: unknown[]) => mocks.getAudioSource(...args),
         canPlaySong: () => true,
         canPlayExternally: () => false,
@@ -223,5 +228,27 @@ describe('resolvePrefetchAudioUrl', () => {
 
         await expect(resolvePrefetchAudioUrl(song, 'high', controller.signal)).resolves.toBeNull();
         expect(mocks.getAudioSource).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('preferred audio prefetch guard', () => {
+    it('discards a prefetched original URL when the audio preference changes', async () => {
+        clearPrefetchRuntime();
+        updatePrefetchedAudioUrl(song, 'https://audio.test/old.mp3', 'high');
+        await vi.mocked(omni.audioRoutingKey).withImplementation(() => 'preferred:2', async () => {
+            expect(getPrefetchedData(song, 'high')?.audioUrl).toBeNull();
+        });
+    });
+    it('skips the original media cache and its cooldown when trying a preferred source', async () => {
+        mocks.hasCachedSongAudio.mockClear();
+        mocks.hasCachedSongAudio.mockResolvedValue(true);
+        mocks.onlineRequestCooldown.mockReturnValue({ remainingMs: 60000 });
+        mocks.getAudioSource.mockResolvedValue({ url: 'https://audio.test/preferred.mp3', quality: 'high', fetchedAt: 1 });
+        await vi.mocked(omni.audioRoutingKey).withImplementation(() => 'preferred:3', async () => {
+            expect(await resolvePrefetchAudioUrl(song, 'high', new AbortController().signal)).toMatchObject({ audioUrl: 'https://audio.test/preferred.mp3' });
+        });
+        expect(mocks.hasCachedSongAudio).not.toHaveBeenCalled();
+        expect(mocks.getAudioSource).toHaveBeenLastCalledWith(song, 'high', { scope: 'prefetch' });
     });
 });

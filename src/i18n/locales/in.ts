@@ -1,6 +1,17 @@
 
 
 export default {
+    audioRouting: {
+        title: 'Sumber audio pilihan',
+        label: 'Sumber audio',
+        original: 'Sumber asli',
+        hint: 'Pilih sumber audio untuk tiap platform, termasuk rekomendasi harian dan daftar putar. Cocokkan ID lagu, lalu judul, artis dan durasi; gunakan sumber asli jika gagal. Rekomendasi, suka dan daftar putar tetap milik akun asli. Audio pengganti melewati cache audio asli dan tidak menimpanya.',
+        empty: 'Aktifkan dan konfigurasikan sumber terlebih dahulu.',
+        unavailable: '{{source}} (tidak tersedia; gunakan sumber asli)',
+        invalid: 'Masukkan nama atau ID sumber aktif, atau original untuk memakai sumber asli.',
+        saved: 'Pilihan audio disimpan; berlaku pada permintaan audio berikutnya.',
+        playing: 'Audio dari: {{source}}',
+    },
   "sourcesSettings": {
     "groupList": "Sumber",
     "groupNotices": "Pengambilalihan dan penggantian",
@@ -1107,6 +1118,10 @@ export default {
       }
     },
     "commands": {
+
+            'playback-audio-source': { title: 'Sumber audio pilihan', description: 'Masukkan nama atau ID sumber untuk platform ini; masukkan original untuk memulihkan audio asli' },
+
+            'settings-audio-routing': { title: 'Preferensi sumber audio', description: 'Pilih sumber audio pilihan untuk setiap sumber asli' },
       "settings-ponder-hints": { "title": "Petunjuk tutorial Ponder", "description": "Atur kapan petunjuk tahan G muncul" },
       "ponder-hints-always": { "title": "Petunjuk Ponder: selalu tampilkan", "description": "Tampilkan petunjuk tahan G pada setiap kontrol yang bisa dipelajari" },
       "ponder-hints-unseen": { "title": "Petunjuk Ponder: hanya yang belum dilihat", "description": "Berhenti memberi petunjuk setelah tutorialnya ditonton" },

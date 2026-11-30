@@ -72,7 +72,7 @@ export async function loadOnlineSongAudioSource(
     // A copy that failed to decode earlier in this session, or that the caller passes over, is not
     // read; a copy that cannot be read is logged and passed over: the platform is asked instead.
     const readCopy = async (atLevel?: AudioQualityPreference): Promise<Blob | null> => {
-        if (options.bypassMediaCache || isCachedSongAudioDistrusted(song)) return null;
+        if (options.bypassMediaCache || omni.audioRoutingKey(song) || isCachedSongAudioDistrusted(song)) return null;
         try {
             return await getCachedSongAudioBlob(song, atLevel);
         } catch (error) {
@@ -122,7 +122,8 @@ export async function loadOnlineSongAudioSource(
     const fromCopy = await playCopy(await readCopy(level));
     if (fromCopy) return fromCopy;
 
-    if (prefetched?.audioUrl && prefetched.audioUrl !== 'CACHED_IN_DB' && isUrlValid(prefetched.audioUrlFetchedAt)) {
+    if (prefetched?.audioUrl && prefetched.audioUrl !== 'CACHED_IN_DB' && isUrlValid(prefetched.audioUrlFetchedAt)
+        && (prefetched.audioRouteKey ?? '') === omni.audioRoutingKey(song)) {
         return {
             kind: 'ok',
             audioSrc: prefetched.audioUrl,
@@ -140,7 +141,7 @@ export async function loadOnlineSongAudioSource(
     for (let attempt = 0; ; attempt += 1) {
         // The platform asked to wait and the wait is not over: it is not asked again before then.
         const cooldown = providerId ? onlineRequestCooldown(providerId, 'play') : null;
-        if (cooldown) {
+        if (cooldown && !omni.audioRoutingKey(song)) {
             return await unavailable(onlineFailureOf(
                 { operation: 'audio', providerId },
                 { detail: { case: 'retry-later', retryAfterMs: cooldown.remainingMs } },

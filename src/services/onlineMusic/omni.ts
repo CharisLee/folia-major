@@ -57,6 +57,11 @@ import { resolveProviderLyricsChorus } from '../../utils/lyrics/chorusResolver';
 import { OnlineProviderError } from '../../types/onlineMusic';
 import { resolveEffectiveProviderId, useOnlineProviderAccountStore, type OnlineProviderAccountState } from '../../stores/useOnlineProviderAccountStore';
 import { getPlaybackSourceRef } from '../../utils/appPlaybackGuards';
+import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
+import { useAudioRoutingStore } from '../../stores/useAudioRoutingStore';
+import { resolvePreferredAudio } from './audioRouting/resolvePreferredAudio';
+import { onlineRequestCooldown } from './failure/onlineRequestCooldown';
+import { resolveSongCounterparts } from './songCounterparts';
 import { toSafePlaybackUrl } from '../../utils/appPlaybackHelpers';
 import { saveSongReplayGain } from './resourceCache';
 import {
@@ -611,6 +616,72 @@ const withActiveProvider = async <T>(run: (provider: OnlineMusicProvider) => Pro
 
 /** How many songs one playlist-add request carries (omni.addSongsToPlaylist). */
 export const PLAYLIST_ADD_BATCH = 50;
+
+// Fetch a provider's own audio once; preferred-source routing never recursively follows another preference.
+const directAudioSource = async (song: SongResult, quality: AudioQualityPreference): Promise<OmniAudioSource | null> => {
+    const provider = playbackProviderForSong(song);
+    const level = audioQualityFor(provider.id, quality);
+    let source: OmniAudioSource | null;
+    try {
+        source = await runRequest(provider, 'audio', async () => await (provider.playback?.getAudioSource(song, level) ?? null));
+    } catch (error) {
+        // The provider gave no address. An extension may still give one, as it may where the provider answers null;
+        // without one the very error goes on, for the caller to sort (failure/onlineFailureCase.ts).
+        const fromHook = await applyOmniAudioHook(song, null);
+        if (fromHook?.url) return fromHook;
+        throw error;
+    }
+    // Written here rather than at either caller because this is the only moment a provider ever
+    // states a track's ReplayGain, and both callers - the prefetch pass and playback itself -
+    // may be the one that happens to see it. See getCachedSongReplayGain for what is lost
+    // otherwise: the URL is never fetched again once the bytes are cached.
+    if (source?.replayGain) void saveSongReplayGain(song, source.replayGain);
+    // The level asked for, not `source.quality`: a provider may serve a lower one, and a reader
+    // of the media cache asks with the level the preference resolves to. Noted before the hook
+    // below, so a URL an extension swaps in stays of an unknown level, and is not known to be a
+    // clip: the mark is the provider's word about its own URL.
+    // (A provider that lists the levels it tells apart is the exception: where it names another
+    // of them, the file is that level's own, and a copy of it is kept as of that level. Kept as
+    // of the level asked for, it would play in that level's place for good.)
+    const listed = provider.playback?.audioQualityLevels;
+    if (source?.url) {
+        noteAudioSourceLevel(source.url, {
+            level: listed?.includes(source.quality) ? source.quality : level,
+            preview: Boolean(source.preview),
+            ...(source.preview && Number.isFinite(source.clipStartMs) && source.clipStartMs! > 0
+                ? { clipStartMs: source.clipStartMs } : {}),
+        });
+    }
+    // Extension layers (Folium omni hooks) may swap the URL; the ReplayGain above stays the provider's.
+    return applyOmniAudioHook(song, source);
+};
+
+const rejectedAudioRoutes = new Map<string, string>();
+const routedAddresses = new Map<string, { key: string; providerId: string }>();
+const routingAddressKey = (song: SongResult, url: string) => `${getPlaybackSongKey(song)}|${audioSourceLevelKey(url)}`;
+const routingTarget = (song: SongResult): string => {
+    const ref = getPlaybackSourceRef(song);
+    if (ref.kind !== 'online' || ref.variant || song.itemKind || canPlaySongExternally(song)) return '';
+    const target = useAudioRoutingStore.getState().routes[ref.providerId];
+    return typeof target === 'string' && target && target !== ref.providerId ? target : '';
+};
+const routingConfigurationKey = (song: SongResult): string => {
+    const target = routingTarget(song);
+    return target ? `${target}:${useAudioRoutingStore.getState().revision}:${getOnlineMusicProviderRegistryVersion()}:${getSourceStatesVersion()}` : '';
+};
+const routingKey = (song: SongResult): string => {
+    const key = routingConfigurationKey(song);
+    return key && rejectedAudioRoutes.get(getPlaybackSongKey(song)) === key ? `${key}:original` : key;
+};
+const canSupplyAudio = (id: string): boolean => {
+    try {
+        const provider = getOnlineMusicProvider(id);
+        return Boolean(provider?.playback && isSourceShown(id) && (!provider.getAvailability || provider.getAvailability().configured));
+    } catch (error) {
+        console.warn('[AudioRouting] Could not read source availability', error);
+        return false;
+    }
+};
 
 export const omni = {
     invalidateActiveRequests(): void {
@@ -1398,42 +1469,72 @@ export const omni = {
         return audioQualityFor(providerId, preference);
     },
 
-    async getAudioSource(song: SongResult, quality: AudioQualityPreference): Promise<OmniAudioSource | null> {
-        const provider = playbackProviderForSong(song);
-        const level = audioQualityFor(provider.id, quality);
-        let source: OmniAudioSource | null;
-        try {
-            source = await runRequest(provider, 'audio', async () => await (provider.playback?.getAudioSource(song, level) ?? null));
-        } catch (error) {
-            // The provider gave no address. An extension may still give one, as it may where the provider answers null;
-            // without one the very error goes on, for the caller to sort (failure/onlineFailureCase.ts).
-            const fromHook = await applyOmniAudioHook(song, null);
-            if (fromHook?.url) return fromHook;
-            throw error;
+    /** Audio preferences do not change a song's identity, likes, lyrics or recommendation account. */
+    async getAudioSource(song: SongResult, quality: AudioQualityPreference, request?: { scope: 'prefetch' }): Promise<OmniAudioSource | null> {
+        const origin = playbackProviderForSong(song);
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const key = routingKey(song);
+            const target = routingTarget(song);
+            let actualId = origin.id;
+            let source: OmniAudioSource | null = null;
+            if (target && rejectedAudioRoutes.get(getPlaybackSongKey(song)) !== routingConfigurationKey(song)) {
+                source = await resolvePreferredAudio(song, target, quality, {
+                    available: () => canSupplyAudio(target),
+                    current: () => routingKey(song) === key && isSourceShown(origin.id),
+                    counterparts: async () => (await resolveSongCounterparts(target, [song])).songs,
+                    search: async query => (await omni.searchProviderSongs(target, query, { limit: 30, offset: 0 }, { purpose: 'playback-match' })).items,
+                    audio: directAudioSource,
+                });
+                if (source) actualId = target;
+            }
+            if (routingKey(song) !== key || !isSourceShown(origin.id)) continue;
+            // A cooling origin must not block a different source, but its own fallback still respects the cooldown.
+            const cooldown = target && !source ? onlineRequestCooldown(origin.id, request?.scope ?? 'play') : null;
+            if (cooldown) throw new OnlineProviderError('network', 'The original audio source is cooling down', origin.id, undefined, 429, cooldown.remainingMs);
+            source ??= await directAudioSource(song, quality);
+            if (routingKey(song) !== key || !isSourceShown(origin.id)) continue;
+            if (source?.url) {
+                const address = routingAddressKey(song, source.url);
+                routedAddresses.delete(address);
+                routedAddresses.set(address, { key, providerId: actualId });
+                while (routedAddresses.size > 256) {
+                    const oldest = routedAddresses.keys().next().value;
+                    if (oldest === undefined) break;
+                    routedAddresses.delete(oldest);
+                }
+                if (target) console.log('[AudioRouting] Audio selected', { origin: origin.id, requested: target, actual: actualId });
+            }
+            return source;
         }
-        // Written here rather than at either caller because this is the only moment a provider ever
-        // states a track's ReplayGain, and both callers - the prefetch pass and playback itself -
-        // may be the one that happens to see it. See getCachedSongReplayGain for what is lost
-        // otherwise: the URL is never fetched again once the bytes are cached.
-        if (source?.replayGain) void saveSongReplayGain(song, source.replayGain);
-        // The level asked for, not `source.quality`: a provider may serve a lower one, and a reader
-        // of the media cache asks with the level the preference resolves to. Noted before the hook
-        // below, so a URL an extension swaps in stays of an unknown level, and is not known to be a
-        // clip: the mark is the provider's word about its own URL.
-        // (A provider that lists the levels it tells apart is the exception: where it names another
-        // of them, the file is that level's own, and a copy of it is kept as of that level. Kept as
-        // of the level asked for, it would play in that level's place for good.)
-        const listed = provider.playback?.audioQualityLevels;
-        if (source?.url) {
-            noteAudioSourceLevel(source.url, {
-                level: listed?.includes(source.quality) ? source.quality : level,
-                preview: Boolean(source.preview),
-                ...(source.preview && Number.isFinite(source.clipStartMs) && source.clipStartMs! > 0
-                    ? { clipStartMs: source.clipStartMs } : {}),
-            });
+        return null;
+    },
+
+    /** A media error (not a routine URL refresh) retires this song's preferred route for this configuration. */
+    rejectPreferredAudio(song: SongResult, url: string): void {
+        const source = routedAddresses.get(routingAddressKey(song, url));
+        const origin = getPlaybackSourceRef(song);
+        if (!source || origin.kind !== 'online' || source.providerId === origin.providerId || source.key !== routingKey(song)) return;
+        const songKey = getPlaybackSongKey(song);
+        rejectedAudioRoutes.delete(songKey);
+        rejectedAudioRoutes.set(songKey, routingConfigurationKey(song));
+        while (rejectedAudioRoutes.size > 256) {
+            const oldest = rejectedAudioRoutes.keys().next().value;
+            if (oldest === undefined) break;
+            rejectedAudioRoutes.delete(oldest);
         }
-        // Extension layers (Folium omni hooks) may swap the URL; the ReplayGain above stays the provider's.
-        return applyOmniAudioHook(song, source);
+        console.info('[AudioRouting] Preferred media failed; falling back to the original source', { source: source.providerId, origin: origin.providerId });
+    },
+
+    /** A cache/prefetch stamp; changing the preference or enabled sources invalidates old addresses. */
+    audioRoutingKey(song: SongResult): string { return routingKey(song); },
+    audioSourceRoutingKey(song: SongResult, url: string): string {
+        return routedAddresses.get(routingAddressKey(song, url))?.key ?? '';
+    },
+    audioSourceProvider(song: SongResult, url: string): string | undefined {
+        return routedAddresses.get(routingAddressKey(song, url))?.providerId;
+    },
+    audioRoutingSources(): OmniProviderSummary[] {
+        return omni.getProviderSummaries().filter(summary => canSupplyAudio(summary.providerId));
     },
 
     // The level a URL handed out by `getAudioSource` was asked for at. Undefined for any other URL

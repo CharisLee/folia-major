@@ -10,6 +10,10 @@ import type { SongResult } from '@/types';
 
 vi.mock('@/services/onlineMusic/omni', () => ({
     omni: {
+        audioRoutingKey: vi.fn(() => ''),
+        audioSourceRoutingKey: vi.fn(() => ''),
+        audioSourceProvider: vi.fn(() => undefined),
+        getProviderNaming: vi.fn(() => undefined),
         isPreviewAudioSource: (url: string) => url.includes('trial'),
         previewNoticeKey: () => 'status.songPreviewOnly',
     },

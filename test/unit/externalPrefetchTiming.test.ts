@@ -6,6 +6,10 @@ import { clearPrefetchRuntime, prefetchNearbySongs } from '@/services/prefetchSe
 // External-player metadata prefetch must wait for actual progress and release its subscriptions.
 const gate = vi.hoisted(() => ({ ready: false, listeners: new Set<() => void>(), canPlay: vi.fn(() => false) }));
 vi.mock('@/services/onlineMusic/omni', () => ({ omni: {
+    audioRoutingKey: vi.fn(() => ''),
+    audioSourceRoutingKey: vi.fn(() => ''),
+    audioSourceProvider: vi.fn(() => undefined),
+    getProviderNaming: vi.fn(() => undefined),
     canPlayExternally: () => true,
     canPlaySong: gate.canPlay,
 } }));

@@ -1,6 +1,17 @@
 
 
 export default {
+    audioRouting: {
+        title: 'Preferred audio sources',
+        label: 'Audio source',
+        original: 'Original source',
+        hint: 'Choose where each source gets audio, including daily recommendations and playlists. Tries song IDs, then matching title, artists and duration; falls back to the original source. Recommendations, likes and playlists stay with the original account. Substitution bypasses the original audio cache and does not overwrite it.',
+        empty: 'Enable and configure your sources first.',
+        unavailable: '{{source}} (unavailable; using original)',
+        invalid: 'Enter an enabled source name or ID, or original to restore the original source.',
+        saved: 'Audio preference saved; applies to the next audio request.',
+        playing: 'Audio from: {{source}}',
+    },
   "sourcesSettings": {
     "groupList": "Sources",
     "groupNotices": "Takeovers and overrides",
@@ -1107,6 +1118,10 @@ export default {
       }
     },
     "commands": {
+
+            'playback-audio-source': { title: 'Preferred audio source', description: 'Enter a source name or ID for the current platform; enter original to restore its own audio' },
+
+            'settings-audio-routing': { title: 'Audio source preferences', description: 'Choose a preferred audio source for each original source' },
       "settings-ponder-hints": { "title": "Ponder tutorial hints", "description": "Choose when the hold-G tutorial hint appears" },
       "ponder-hints-always": { "title": "Ponder hints: always show", "description": "Show the hold-G hint on every teachable control" },
       "ponder-hints-unseen": { "title": "Ponder hints: only where I have not looked", "description": "Stop hinting a control once its tutorial has been watched" },

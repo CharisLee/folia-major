@@ -369,6 +369,8 @@ export class OnlineProviderError extends Error {
  * is the host's own UI.
  */
 export interface ProviderSearchContext {
+    /** Audio substitution may search all catalogs supported by this source. */
+    purpose?: 'playback-match';
     session?: string;
 }
 

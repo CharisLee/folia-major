@@ -1,3 +1,4 @@
+import { omni } from '@/services/onlineMusic/omni';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const loadAudioSourceMock = vi.hoisted(() => vi.fn());
@@ -383,5 +384,20 @@ describe('online playback recovery results', () => {
             .resolves.toEqual({ recovered: false, failure });
         await expect(controller.recoverOnlinePlaybackSource({ failedSrc: streamUrl('two'), autoplay: true }))
             .resolves.toEqual({ recovered: false });
+    });
+});
+
+
+describe('preferred source media recovery', () => {
+    it('retires preferred audio only after a real media failure, not a routine URL refresh', async () => {
+        const reject = vi.spyOn(omni, 'rejectPreferredAudio').mockImplementation(() => {});
+        loadAudioSourceMock.mockResolvedValue({ kind: 'ok', audioSrc: 'https://audio.test/recovered.mp3' });
+        const routine = createController(streamUrl('routine'));
+        await routine.controller.recoverOnlinePlaybackSource({ failedSrc: streamUrl('routine'), autoplay: false });
+        expect(reject).not.toHaveBeenCalled();
+        const failed = createController(streamUrl('failed'));
+        await failed.controller.recoverOnlinePlaybackSource({ failedSrc: streamUrl('failed'), autoplay: false, rejectPreferredAudio: true });
+        expect(reject).toHaveBeenCalledWith(song, streamUrl('failed'));
+        reject.mockRestore();
     });
 });

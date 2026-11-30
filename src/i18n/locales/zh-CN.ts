@@ -1,6 +1,17 @@
 
 
 export default {
+    audioRouting: {
+        title: '优先播放音源',
+        label: '取流音源',
+        original: '原音源',
+        hint: '为每个来源选择优先取流音源，包含每日推荐和歌单。先按歌曲 ID 对应，再按歌名、歌手及相近时长匹配；失败时回退原音源。推荐、红心和歌单仍属于原平台。启用替代音源后跳过原音频缓存，替代音频不写入原曲缓存。',
+        empty: '先启用并配置要使用的音源。',
+        unavailable: '{{source}}（暂不可用，将回退原音源）',
+        invalid: '请输入已启用音源的名称或 ID，或输入 original 恢复原音源。',
+        saved: '已更新取流音源，下次取播放地址时生效。',
+        playing: '当前取流音源：{{source}}',
+    },
   "sourcesSettings": {
     "groupList": "音源",
     "groupNotices": "接管与覆盖",
@@ -1107,6 +1118,10 @@ export default {
       }
     },
     "commands": {
+
+            'playback-audio-source': { title: '优先取流音源', description: '为当前平台输入音源名称或 ID；输入 original 恢复原音源' },
+
+            'settings-audio-routing': { title: '优先播放音源设置', description: '为各个平台的歌曲选择优先取流音源' },
       "settings-ponder-hints": { "title": "思索教程提示", "description": "设置长按 G 的提示什么时候出现" },
       "ponder-hints-always": { "title": "思索提示：始终显示", "description": "所有可教学的控件都提示长按 G" },
       "ponder-hints-unseen": { "title": "思索提示：仅未看过的区域", "description": "某个控件的教程看过之后就不再提示它" },

@@ -446,6 +446,8 @@ export interface FoliumSourceCollection {
 
 /** Folium 2: who is searching. Paging of one `session` does not disturb another's. */
 export interface FoliumSourceSearchContext {
+    /** Audio substitution may search all catalogs supported by this source. */
+    purpose?: 'playback-match';
     /** Absent for the host's own search page. */
     session?: string;
 }

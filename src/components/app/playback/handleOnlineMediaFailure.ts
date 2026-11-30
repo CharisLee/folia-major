@@ -58,7 +58,7 @@ export const handleOnlineMediaFailure = async ({
             });
     };
 
-    const recovery = await recoverOnlinePlaybackSource({ failedSrc, resumeAt, autoplay, bypassMediaCache: isBlob });
+    const recovery = await recoverOnlinePlaybackSource({ failedSrc, resumeAt, autoplay, bypassMediaCache: isBlob, rejectPreferredAudio: true });
     if (recovery.recovered || recovery.stale) return;
     // An online song that cannot be played says why: what asking for its address again came to, or
     // else the media error's code.

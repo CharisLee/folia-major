@@ -1,5 +1,6 @@
 // @builtin-sources
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { omni } from '../../../src/services/onlineMusic/omni';
 import type { SongResult } from '../../../src/types';
 import { setBuiltinSourceRpc } from '../helpers/builtinSources';
 import { getPlaybackSongKey } from '../../../src/utils/appPlaybackGuards';
@@ -21,6 +22,10 @@ vi.mock('../../../src/services/onlineMusic/resourceCache', () => ({
 }));
 vi.mock('../../../src/services/onlineMusic/omni', () => ({
     omni: {
+        audioRoutingKey: vi.fn(() => ''),
+        audioSourceRoutingKey: vi.fn(() => ''),
+        audioSourceProvider: vi.fn(() => undefined),
+        getProviderNaming: vi.fn(() => undefined),
         levelOfAudioSource: (url: string) => levelOfAudioSource(url),
         isPreviewAudioSource: (url: string) => isPreviewAudioSource(url),
     },
@@ -514,4 +519,12 @@ describe('cachePlayedTrackAssets', () => {
         expect(saveAudioBlob.mock.calls[0][0]).toBe(getSongResourceCacheKey('audio', onlineSong));
         expect(isCachedSongAudioDistrusted(onlineSong)).toBe(false);
     });
+    it('never downloads substitute audio under the original song identity', async () => {
+        hasCachedSongCover.mockResolvedValue(true);
+        await vi.mocked(omni.audioRoutingKey).withImplementation(() => 'preferred:1', async () => {
+            expect(await cachePlayedTrackAssets(onlineSong, 'https://audio.test/preferred.mp3')).toEqual({ audio: false, cover: false });
+        });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
 });

@@ -27,6 +27,7 @@ exports[`store contract > keeps every localStorage key the stores read or write 
   "folia.personalFm.providerSelections",
   "folia.personalFm.selection",
   "folia_audio_equalizer_mod_curve",
+  "folia_audio_routing",
   "folia_auto_play_on_launch",
   "folia_auto_skip_unplayable",
   "folia_automix_enabled",

@@ -1,4 +1,5 @@
 import React from 'react';
+import { AudioRoutingGroup, AUDIO_ROUTING_OPTION } from './sources/AudioRoutingGroup';
 import { useTranslation } from 'react-i18next';
 import { Eraser, FileArchive } from 'lucide-react';
 import { providerDisplayName } from '../../../../i18n/providerName';
@@ -36,7 +37,7 @@ const O = {
     navidrome: option(OTHER, 'sourceNavidrome', 'sourcesSettings.navidromeLabel'),
 };
 
-export const OPTIONS: SettingsOptionDef[] = Object.values(O);
+export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), AUDIO_ROUTING_OPTION];
 
 const TIER_KEYS: Readonly<Record<SourceRowModel['tier'], string>> = {
     host: 'sourcesSettings.tierHost',
@@ -147,6 +148,8 @@ const SourcesPage: React.FC = () => {
                     );
                 })}
             </Group>
+
+            <AudioRoutingGroup />
 
             {notices.length > 0 && (
                 <Group def={NOTICES}>

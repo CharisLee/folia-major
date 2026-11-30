@@ -31,13 +31,16 @@ const addressOf = (url: string): string => {
 
 /** The active deck started playing `src`: tells the listener once per start of a song if it is a preview clip. */
 export const notePreviewPlaying = (src: string, t: (key: string) => string): void => {
-    if (!src || !omni.isPreviewAudioSource(src)) return;
+    if (!src) return;
     // Only what the store shows and asks for, from the address it names. Between a new song being
     // asked for and its address being written, the deck can still report `playing` for the source
     // before it; that is not the new song's start, and must not use its notice up.
     const { currentSong, audioSrc } = usePlaybackStore.getState();
     const songKey = currentSong ? getPlaybackSongKey(currentSong) : null;
     if (!songKey || songKey !== askedSongKeyRef.current || !audioSrc || addressOf(audioSrc) !== addressOf(src)) return;
+    const preview = omni.isPreviewAudioSource(src);
+    const routed = currentSong && omni.audioSourceRoutingKey(currentSong, src);
+    if (!preview && !routed) return;
     const start = startOfAskedSong();
     if (told.get(songKey) === start) return;
     told.delete(songKey);
@@ -47,10 +50,13 @@ export const notePreviewPlaying = (src: string, t: (key: string) => string): voi
         if (oldest === undefined) break;
         told.delete(oldest);
     }
-    const providerId = getOnlineProviderIdForSong(currentSong);
+    const providerId = currentSong ? omni.audioSourceProvider(currentSong, src) ?? getOnlineProviderIdForSong(currentSong) : null;
+    const naming = providerId ? omni.getProviderNaming(providerId) : null;
+    const sourceName = naming?.shortNameKey ? t(naming.shortNameKey) : naming?.shortName ?? providerId ?? '';
     setStatusMessage({
         type: 'info',
-        text: t(providerId ? omni.previewNoticeKey(providerId) : 'status.songPreviewOnly'),
+        text: preview ? t(providerId ? omni.previewNoticeKey(providerId) : 'status.songPreviewOnly')
+            : t('audioRouting.playing').replace('{{source}}', sourceName),
         ...(providerId ? { providerId } : {}),
     });
 };

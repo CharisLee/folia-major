@@ -137,6 +137,7 @@ export interface PrefetchedSongData {
     songId: MediaId;
     audioUrl: string | null;
     audioUrlFetchedAt: number;
+    audioRouteKey?: string;
     audioUrlQuality: string | null; // Track which quality the URL was fetched for
     replayGain?: ReplayGainInfo;
     lyrics: LyricData | null;
@@ -209,6 +210,7 @@ export const getPrefetchedData = (song: SongResult, requiredQuality?: AudioQuali
     const songId = song.id;
     const cached = prefetchCache.get(songKey);
     if (!cached) return null;
+    if ((cached.audioRouteKey ?? '') !== omni.audioRoutingKey(song)) { cached.audioUrl = null; cached.replayGain = undefined; }
 
     if (cached.audioUrl && cached.audioUrl !== 'CACHED_IN_DB') {
         cached.audioUrl = toSafePlaybackUrl(cached.audioUrl) ?? null;
@@ -267,7 +269,7 @@ export const resolvePrefetchAudioUrl = async (
     try {
         // A copy fetched at another level than the one asked for does not count: playback will
         // pass it over, so the song gets a URL here like one with no copy.
-        const audioExists = await hasCachedSongAudio(song, providerId ? omni.resolveAudioQuality(providerId, audioQuality) : undefined);
+        const audioExists = !omni.audioRoutingKey(song) && await hasCachedSongAudio(song, providerId ? omni.resolveAudioQuality(providerId, audioQuality) : undefined);
         if (signal.aborted) return null;
         if (audioExists) {
             console.log(`[Prefetch] Audio already cached for: ${song.name}`);
@@ -275,12 +277,14 @@ export const resolvePrefetchAudioUrl = async (
         }
 
         const cooldown = providerId ? onlineRequestCooldown(providerId, 'prefetch') : null;
-        if (cooldown) {
+        if (cooldown && !omni.audioRoutingKey(song)) {
             console.log(`[Prefetch] Skipping audio URL for ${song.name}: ${providerId} is cooling down (${Math.ceil(cooldown.remainingMs / 1000)}s left)`);
             return null;
         }
 
-        const audioSource = await omni.getAudioSource(song, audioQuality);
+        const audioSource = omni.audioRoutingKey(song)
+            ? await omni.getAudioSource(song, audioQuality, { scope: 'prefetch' })
+            : await omni.getAudioSource(song, audioQuality);
         if (signal.aborted) return null;
         const url = toPlayableAudioUrl(audioSource?.url);
         if (!url) return null;
@@ -326,7 +330,7 @@ const prefetchSong = async (
     const songKey = getPrefetchSongKey(song);
 
     // Check if already prefetched with valid URL
-    const existing = prefetchCache.get(songKey);
+    const existing = getPrefetchedData(song, audioQuality);
     if (existing?.audioUrl && existing.audioUrl !== 'CACHED_IN_DB') {
         existing.audioUrl = toSafePlaybackUrl(existing.audioUrl) ?? null;
     }
@@ -345,6 +349,7 @@ const prefetchSong = async (
     const data: PrefetchedSongData = {
         songKey,
         songId,
+        audioRouteKey: omni.audioRoutingKey(song),
         audioUrl: existing?.audioUrl && existing.audioUrlQuality === audioQuality && isUrlValid(existing.audioUrlFetchedAt) ? existing.audioUrl : null,
         audioUrlFetchedAt: existing?.audioUrlFetchedAt || 0,
         audioUrlQuality: existing?.audioUrlQuality || null,
@@ -534,6 +539,7 @@ export const updatePrefetchedAudioUrl = (
     const nextData: PrefetchedSongData = {
         songKey,
         songId: song.id,
+        audioRouteKey: omni.audioSourceRoutingKey(song, audioUrl),
         audioUrl,
         audioUrlFetchedAt: Date.now(),
         audioUrlQuality: audioQuality,
