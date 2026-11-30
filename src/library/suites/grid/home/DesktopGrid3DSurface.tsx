@@ -152,8 +152,8 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
                 centre line: the second-level capsule (the map of all cards, then the collection
                 types) sits right under the header's view capsule, the library actions on the right
                 under the search box. The row itself lets clicks through to the grid; only the
-                controls take them. */}
-            <div className="pointer-events-none absolute inset-x-0 top-2 z-10">
+                controls take them. Keep this row in flow so enlarged cards leave room for it. */}
+            <div className="pointer-events-none relative z-20 shrink-0 pt-2 pb-6">
                 <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8">
                     <div />
                     <div className="flex justify-center">
