@@ -564,7 +564,6 @@ export const prefetchNearbySongs = async (
     audioQuality: AudioQualityPreference,
     userId?: MediaId | null
 ): Promise<void> => {
-    // Cancel any ongoing prefetch
     if (currentPrefetchAbortController) {
         currentPrefetchAbortController.abort();
     }
@@ -573,7 +572,6 @@ export const prefetchNearbySongs = async (
     if (omni.canPlayExternally(currentSong) && !(await waitForExternalPrefetch(currentSong, signal))) return;
     if (signal.aborted) return;
 
-    // Find current song index in queue
     const currentSongKey = getPrefetchSongKey(currentSong);
     const currentIndex = queueIndexOf(queue, currentSong);
 
@@ -609,7 +607,6 @@ export const prefetchNearbySongs = async (
     // a track skipped through inside ten seconds reached its transition still unmeasured.
     const songsToPrefetch: SongResult[] = [];
 
-    // Next songs
     for (let i = 1; i <= PREFETCH_COUNT_NEXT; i++) {
         const idx = currentIndex + i;
         if (idx < queue.length) {
@@ -617,7 +614,6 @@ export const prefetchNearbySongs = async (
         }
     }
 
-    // Previous songs
     for (let i = 1; i <= PREFETCH_COUNT_PREV; i++) {
         const idx = currentIndex - i;
         if (idx >= 0) {
